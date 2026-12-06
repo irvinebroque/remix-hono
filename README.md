@@ -32,7 +32,92 @@ depending on what features from remix-hono you're using.
 
 ## Usage
 
-Create your Hono + React Routers server:
+### Cloudflare Workers
+
+In an existing React Router project (v8.5.1+), install the [`cf` CLI](https://developers.cloudflare.com/cf/) and run `cf init .` to automatically configure [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/react-router/):
+
+```sh
+npm install --global cf
+cf init .
+```
+
+`cf init .` detects React Router, installs `@cloudflare/vite-plugin`, updates `vite.config.ts`, generates [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and `workers/app.ts`, and adds `deploy` and `cf-typegen` scripts to `package.json`.
+
+Update `workers/app.ts` to create your Hono + React Router server and export it directly as a Worker:
+
+```ts
+import { Hono } from "hono";
+import { RouterContextProvider, createContext } from "react-router";
+import { reactRouter } from "remix-hono/handler";
+import * as build from "virtual:react-router/server-build";
+
+/* type your Cloudflare bindings here (or use the global Env from cloudflare.config.ts) */
+type Bindings = {};
+
+/* type your Hono variables (used with c.get/c.set) here */
+type Variables = {};
+
+type ContextEnv = { Bindings: Bindings; Variables: Variables };
+
+export const envContext = createContext<Bindings>();
+
+const server = new Hono<ContextEnv>();
+
+// Add the React Router middleware to your Hono server
+server.use(
+	"*",
+	reactRouter({
+		build,
+		mode: import.meta.env.MODE as "development" | "production",
+		getLoadContext(c) {
+			let context = new RouterContextProvider();
+			context.set(envContext, c.env);
+			return context;
+		},
+	}),
+);
+
+// Export your Hono server as a Cloudflare Worker
+export default server;
+```
+
+> [!NOTE]
+> React Router v8 requires `getLoadContext` to return a `RouterContextProvider`
+> instance (you can define `envContext` in a shared module such as
+> `app/context.ts` and read it in loaders and actions with
+> `context.get(envContext)`). On React Router v7 without `future.v8_middleware`,
+> `getLoadContext` can return a plain object like `c.env` (which is the default
+> when omitted).
+
+Develop locally and deploy with `cf` (or connect your repository to [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) for automatic deployments):
+
+```sh
+cf dev
+cf deploy
+```
+
+To add typed bindings (such as KV namespaces or secrets), customize `cloudflare.config.ts`:
+
+```ts
+import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./workers/app.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+	worker: {
+		name: "my-app",
+		compatibilityDate: "2026-11-27",
+		entrypoint,
+		env: {
+			MY_KV_BINDING: bindings.kv(),
+			SESSION_SECRET: bindings.secret(),
+		},
+	},
+});
+```
+
+### Cloudflare Pages
+
+If you're using Cloudflare Pages, create your Hono + React Router server with `hono/cloudflare-pages`:
 
 ```ts
 import { logDevReady } from "@react-router/cloudflare";
@@ -71,6 +156,8 @@ server.use(
 // Create a Cloudflare Pages request handler for your Hono server
 export const onRequest = handle(server);
 ```
+
+### Adding Hono Middlewares
 
 Now, you can add more Hono middlewares, like the basic auth middleware:
 
@@ -199,9 +286,17 @@ In both `workerKVSession` and `cookieSession` you use `getSession` and
 
 ## Static Assets on Cloudflare
 
-If you're using Remix Hono with Cloudflare, you will need to serve your static
-from the public folder (except for `public/build`). The `staticAssets`
-middleware serves this purpose.
+On **Cloudflare Workers**, static files from `public/` and built client assets
+are served automatically by
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
+before requests reach your Worker, so you do not need the `staticAssets`
+middleware unless you explicitly route asset requests through your Worker with
+an `ASSETS` binding.
+
+If you're using Remix Hono with Cloudflare Pages (or routing requests through an
+`ASSETS` binding), you will need to serve your static files from the public
+folder (except for `public/build`). The `staticAssets` middleware serves this
+purpose.
 
 First install `@react-router/cloudflare` if you haven't installed it yet.
 
