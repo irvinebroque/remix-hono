@@ -34,10 +34,13 @@ depending on what features from remix-hono you're using.
 
 ### Cloudflare Workers
 
-In an existing React Router project (v8.5.1+), install the [`cf` CLI](https://developers.cloudflare.com/cf/) and run `cf init .` to automatically configure [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/react-router/):
+> [!NOTE]
+> `remix-hono@0.0.18` declares a React Router v7 peer dependency, so package managers may report a conflict with v8. For a v7 project, use [Wrangler automatic configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/) (`npx wrangler setup`) instead of `cf init .` and keep using Wrangler for development and deployment.
+
+In an existing React Router framework project (`@react-router/dev` v8.5.1+ with SSR), install the [`cf` CLI](https://developers.cloudflare.com/cf/) and run `cf init .` to automatically configure [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/react-router/):
 
 ```sh
-npm install --global cf
+npm install --global cf@latest
 cf init .
 ```
 
@@ -93,6 +96,7 @@ Develop locally and deploy with `cf` (or connect your repository to [Workers Bui
 
 ```sh
 cf dev
+cf auth login
 cf deploy
 ```
 
@@ -114,6 +118,8 @@ export default defineConfig({
 	},
 });
 ```
+
+Run `cf workers types` after changing bindings and include `.cloudflare/types` in your TypeScript project.
 
 ### Cloudflare Pages
 
